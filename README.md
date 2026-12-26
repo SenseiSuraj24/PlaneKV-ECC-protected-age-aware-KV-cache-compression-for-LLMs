@@ -6,7 +6,58 @@ every stored word is SECDED(22,16) protected, and errors in low-significance pla
 (plane zeroed + "degraded" flag) from errors in sign/exponent planes or headers ("uncorrectable").
 AXI4-Lite CSRs expose counters and fault injection.
 
-## Layout
+## Architecture
+
+```mermaid
+flowchart LR
+    H[Host] -->|16-word tile stream| T[Bit-plane transpose]
+    T --> C[Classify planes:<br/>all-0 / all-1 / raw]
+    C --> E[SECDED 22,16<br/>encoder]
+    E --> M[(Slot RAM<br/>4 x 10 + 2 x 18 words)]
+    M --> D[SECDED<br/>decoder]
+    D --> R[Rebuild tile,<br/>cut planes by age]
+    P[Age policy ROM] --> R
+    R -->|16 words + status| H
+    A[AXI4-Lite CSRs] <-->|counters, policy,<br/>fault injection| M
+```
+
+A tile whose plane is all zeros or all ones costs no data word for that plane, only a bit in the 2-word header.
+Tiles with up to 8 raw planes go to a 10-word slot, others to an 18-word slot; a write is dropped if its pool is full.
+
+### How a bit error is handled on read
+
+```mermaid
+flowchart TD
+    W[Stored 22-bit word] --> Q{SECDED result}
+    Q -->|clean| OK[Use data]
+    Q -->|1-bit error| CO[Correct, flag corrected]
+    Q -->|uncorrectable| S{Which word?}
+    S -->|plane 0 to 6| DG[Zero the plane, flag degraded]
+    S -->|plane 7 to 15 or header| UN[Flag uncorrectable]
+```
+
+### Planes returned by tile age
+
+| Age bucket | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| Table 0 (accuracy first) | 16 | 16 | 16 | 14 | 12 | 12 | 10 | 10 |
+| Table 1 (aggressive) | 16 | 14 | 12 | 10 | 8 | 8 | 6 | 4 |
+
+## Physical design (sky130hd, OpenROAD)
+
+Place-and-route views. The layout is **not signoff-clean** (see limitations below).
+
+<p align="center">
+  <img src="results/planekv_layout.png" width="600" alt="Placed and routed PlaneKV layout">
+</p>
+
+| Placement | Routing |
+|:---:|:---:|
+| <img src="results/final_placement.webp" width="400" alt="Standard-cell placement"> | <img src="results/final_routing.webp" width="400" alt="Detailed routing"> |
+| **Clock tree** | **IR drop (tool estimate)** |
+| <img src="results/final_clocks.webp" width="400" alt="Clock tree"> | <img src="results/final_ir_drop.webp" width="400" alt="IR drop map"> |
+
+## Repository layout
 - `model/` bit-exact Python model and test-vector generator
 - `rtl/` pk_ecc, pk_core (FSM, 76 slot words in two pools), pk_csr (AXI4-Lite), pk_top
 - `tb/` self-checking testbenches (core regression, FPGA wrapper)
