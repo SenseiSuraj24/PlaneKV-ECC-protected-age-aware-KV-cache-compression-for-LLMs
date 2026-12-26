@@ -1,7 +1,7 @@
 # PlaneKV - precision-elastic, ECC-protected KV-cache tile store (RTL -> sky130 layout)
 
 Motivation: LLM KV caches dominate memory (tens of GB per long-context request) while DRAM/HBM is scarce and expensive.
-PlaneKV stores 16-token x 1-channel BF16 tiles as bit-planes; older tiles keep fewer planes (age -> planes policy ROM),
+PlaneKV stores 16-token x 1-channel BF16 tiles as bit-planes; older tiles are read back with fewer planes (age -> planes policy ROM; all non-constant planes stay stored),
 every stored word is SECDED(22,16) protected, and errors in low-significance planes are handled differently
 (plane zeroed + "degraded" flag) from errors in sign/exponent planes or headers ("uncorrectable").
 AXI4-Lite CSRs expose counters and fault injection.
@@ -22,6 +22,7 @@ AXI4-Lite CSRs expose counters and fault injection.
   design area 147,759 um^2 at 43% utilization, total power ~72 mW (default activity), ~2,470 flops.
 
 ## Honest limitations
+- Age-based demotion is applied on reads only: the RTL does not free storage as a tile ages.
 - Data study used a **synthetic** KV proxy (real model data was unreachable). Lossless plane packing gives ~no gain;
   capacity gain (~1.3-1.6x) comes from age-based demotion, at attention-output error ~4% (12 planes) to ~16% (10 planes) on the proxy.
 - Novelty is only plausible for the combination; related work exists (e.g. TRACE/CXL-NDP, IBEX). Do your own literature pass.
