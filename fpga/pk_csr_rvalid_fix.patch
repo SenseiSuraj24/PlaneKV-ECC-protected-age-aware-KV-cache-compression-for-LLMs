@@ -1,0 +1,16 @@
+--- rtl/pk_csr.v	2026-12-24 23:53:28.000000000 +0530
++++ fpga/build/rtl_fix/pk_csr.v	2026-12-25 15:59:47.960794168 +0530
+@@ -86,9 +86,10 @@
+         if (!rst_n) begin
+             arready <= 1'b0; rvalid <= 1'b0; rdata <= 32'd0; rresp <= 2'b00;
+         end else begin
+-            arready <= 1'b0;
+-            if (arvalid && !rvalid && !arready) begin
+-                arready <= 1'b1; rvalid <= 1'b1; rresp <= 2'b00;
++            // AXI4: RVALID may only rise after the AR handshake has completed
++            arready <= arvalid && !rvalid && !arready;
++            if (arvalid && arready) begin
++                rvalid <= 1'b1; rresp <= 2'b00;
+                 case (araddr[5:2])
+                     4'h0: rdata <= {30'd0, policy_sel, 1'b0};
+                     4'h1: rdata <= {30'd0, fi_req, busy};
